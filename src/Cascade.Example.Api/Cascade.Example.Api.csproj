@@ -88,6 +88,8 @@
     </ItemGroup>
 
     <ItemGroup>
+      <PackageReference Include="CascadeEsdm.DistributedLocks" Version="1.0.81-alpha" />
+      <PackageReference Include="CascadeEsdm.Logging.OpenTelemetry" Version="1.0.81-alpha" />
       <PackageReference Include="CascadeEsdm.Storage.Azure" Version="1.0.81-alpha" />
       <PackageReference Include="CascadeEsdm.Storage.CosmosDb" Version="1.0.81-alpha" />
       <PackageReference Include="CascadeEsdm.WriteModel" Version="1.0.81-alpha" />

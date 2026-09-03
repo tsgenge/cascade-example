@@ -4,8 +4,8 @@ namespace Cascade.Example.BuildContext.Domain.Doors.Entities;
 
 public class Door
 {
-    public DoorId Id { get; set; }
-    public DoorName Name { get; set; }
+    public required DoorId Id { get; set; }
+    public required DoorName Name { get; set; }
     public bool IsOpen { get; set; }
 
     public bool Exists => Id != DoorId.Empty;

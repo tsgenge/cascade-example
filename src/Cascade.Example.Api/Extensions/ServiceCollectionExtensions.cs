@@ -22,9 +22,13 @@ internal static class ServiceCollectionExtensions
                         .WithEventStreamContainer<EventStreamContainer>()
                     )
                     .UsingAzureTableStorage(s => s
-                        .WithConnectionString(configuration.GetConnectionString("AzureStorage"))
+                        .WithConnectionString(configuration.GetConnectionString("AzureStorage")!)
+                    )
+                    .UsingAzureDistributedLocks(s => s
+                        .WithConnectionString(configuration.GetConnectionString("AzureStorage")!)
+                    )
+                    .UsingOpenTelemetry()
                 )
-            )
             .WithWriteModel(w => 
                 w
                 .UsingExecutors(x => 
