@@ -16,17 +16,20 @@ public class DoorsController : ControllerBase
     private readonly ICommandHandler<RenameDoor> _renameDoor;
     private readonly ICommandHandler<OpenDoor> _openDoor;
     private readonly ICommandHandler<CloseDoor> _closeDoor;
+    private readonly ICommandHandler<RemoveDoor> _removeDoor;
 
     public DoorsController(
         ICommandHandler<AddDoor> addDoor,
         ICommandHandler<RenameDoor> renameDoor,
         ICommandHandler<OpenDoor> openDoor,
-        ICommandHandler<CloseDoor> closeDoor)
+        ICommandHandler<CloseDoor> closeDoor,
+        ICommandHandler<RemoveDoor> removeDoor)
     {
         _addDoor = addDoor;
         _renameDoor = renameDoor;
         _openDoor = openDoor;
         _closeDoor = closeDoor;
+        _removeDoor = removeDoor;
     }
 
     [HttpPost]
@@ -72,6 +75,18 @@ public class DoorsController : ControllerBase
     {
         await _closeDoor.HandleAsync(new CommandEnvelope<CloseDoor>(
             new CloseDoor(new(doorId)),
+            HttpContext.ToAuthenticatedContext(),
+            new ClientChannel("api")));
+
+        return Accepted();
+    }
+
+    [HttpDelete("{doorId}")]
+    public async Task<IActionResult> RemoveDoor(
+        [FromRoute] Guid doorId)
+    {
+        await _removeDoor.HandleAsync(new CommandEnvelope<RemoveDoor>(
+            new RemoveDoor(new(doorId)),
             HttpContext.ToAuthenticatedContext(),
             new ClientChannel("api")));
 
