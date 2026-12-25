@@ -2,7 +2,7 @@
 id: WR-cascade-example-dotnet
 title: Cascade Example .NET repo workflow
 version: 1
-status: draft
+status: active
 owner: Tim Genge
 applies_to: all changes in this repository
 mission: none
@@ -113,4 +113,4 @@ Before review and at acceptance, apply the delivery gates in `ase-merge-readines
 
 | Version | Date | Change | Source | Approved by |
 |---|---|---|---|---|
-| 1 | 2026-12-25 | Initial draft for ASE adoption | MB-0001 drafting | pending |
+| 1 | 2026-12-25 | Initial for ASE adoption | MB-0001 drafting | Tim Genge |

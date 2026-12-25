@@ -2,12 +2,12 @@
 id: MB-0001
 title: Use Cascade ESDM prerelease 1.0.153-alpha.20261225.3
 version: 1
-status: draft
+status: approved
 owner: Tim Genge
 approver: Tim Genge
-approved: pending
+approved: 2026-12-25
 risk_tier: medium
-challenge_status: pending
+challenge_status: satisfied
 mentorship: ase/missions/MB-0001/mentorship/MP-MB-0001.md
 mentorship_packs:
   - MP-cascade-example-core@1
@@ -59,7 +59,7 @@ created: 2026-12-25
 
 | Version | Challenger | Model | Counterargument, assumptions and evidence checked | Disposition / residual risk |
 |---|---|---|---|---|
-| 1 | pending | pending | Challenge not yet performed; must check whether pinning `1.0.153-alpha.20261225.3` is the right target, whether upstream docs at commit `57b184a4b929964ab3df7bff0f414a39830e5b55` match that package, whether mixed-version elimination is too broad, and what evidence would invalidate the upgrade approach. | pending |
+| 1 | Devin | unknown exact model | Strongest counterargument: a same-day alpha prerelease may not exactly match the pinned docs, and moving the schema project from stable `1.0.73` to alpha may broaden risk beyond the existing API/write-model alpha consumption. Alternatives checked: stay on mixed current versions (rejected because it violates the user's prerelease objective and leaves inconsistent package generations); move all direct references to latest stable `1.0.134` (rejected because the user explicitly requested the prerelease); use a floating/latest prerelease (rejected because silent drift would make evidence non-reproducible). Assumptions checked: all eight direct Cascade packages publish `1.0.153-alpha.20261225.3` on NuGet.org; upstream docs at commit `57b184a4b929964ab3df7bff0f414a39830e5b55` describe the current composition/docs surface; contract/API/persisted-format changes are not presumed and remain escalation triggers. Evidence that would change the recommendation: missing package assets, nuspec dependency mismatch, docs/package behavior conflict, or a required contract/security/new-dependency change. | No objection to proceeding as a controlled medium-risk dependency adaptation. Residual risk: same-day docs/package drift and undocumented breaking changes; mitigated by exact-version pinning, build/test evidence, and T-2/T-4 escalation. |
 
 ## 3. Success criteria [core]
 
@@ -186,3 +186,4 @@ created: 2026-12-25
 | Version | Date | Change | Author | Model | Resolution Record |
 |---|---|---|---|---|---|
 | 1 | 2026-12-25 | Initial draft | Devin | unknown exact model | — |
+| 1 | 2026-12-25 | Mission, mission mentorship pack, source mentorship pack, and workflow runbook approved; challenge satisfied | Tim Genge | n/a | — |

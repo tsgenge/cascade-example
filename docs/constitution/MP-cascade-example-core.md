@@ -6,7 +6,7 @@ applies_to: all
 summary: How the Cascade Example .NET solution is structured, built, tested, and kept aligned with Cascade ESDM package documentation.
 parent: none
 version: 1
-status: draft
+status: active
 owner: Tim Genge
 ---
 
@@ -90,4 +90,4 @@ Rules are tagged `[invariant]` (must hold) or `[preference]` (guides trade-offs)
 
 | Version | Date | Change | Source (RR / review link) | Approved by |
 |---|---|---|---|---|
-| 1 | 2026-12-25 | Initial draft for ASE adoption | MB-0001 drafting | pending |
+| 1 | 2026-12-25 | Initial for ASE adoption | MB-0001 drafting | Tim Genge |
