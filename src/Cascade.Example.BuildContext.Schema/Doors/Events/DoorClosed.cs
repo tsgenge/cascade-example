@@ -1,5 +1,5 @@
 using System;
-using CascadeEsdm.SharedKernel.Events;
+using CascadeEsdm.Contracts.Events;
 
 namespace Cascade.Example.BuildContext.Schema.Doors.Events;
 public record DoorClosed() : IDomainEvent;

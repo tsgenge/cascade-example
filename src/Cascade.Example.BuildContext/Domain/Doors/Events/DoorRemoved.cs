@@ -1,4 +1,4 @@
-using CascadeEsdm.SharedKernel.Events;
+using CascadeEsdm.Contracts.Events;
 using CascadeEsdm.WriteModel.Hydration;
 using Cascade.Example.BuildContext.Domain.Doors.ValueObjects;
 

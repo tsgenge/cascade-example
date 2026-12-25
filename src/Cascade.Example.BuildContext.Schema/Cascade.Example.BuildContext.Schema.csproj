@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="CascadeEsdm.SharedKernel.Abstractions" Version="1.0.73" />
+    <PackageReference Include="CascadeEsdm.SharedKernel.Abstractions" Version="1.0.153-alpha.20261225.3" />
   </ItemGroup>
 
 </Project>

@@ -16,16 +16,19 @@ Engineers **do not** wire up command handlers manually, manage event streams dir
 
 | Package | Purpose |
 |---|---|
-| `CascadeEsdm.SharedKernel.Abstractions` | Core interfaces: `IDomainEvent`, `IAggregateRoot`, `IEventApplier`, `IValueObject<T>`, `Subject`, `EventEnvelope` |
+| `CascadeEsdm.Contracts` | Dependency-free contracts: `ICommand`, `ICommandEnvelope`, `CommandEnvelope`, `IDomainEvent`, `EventEnvelope`, `IValueObject<T>`, `Subject`, `EventSource`, `ClientChannel`, `Tenant`, `AuthenticatedContext`, `UserIdentity`, `Claim` |
+| `CascadeEsdm.SharedKernel.Abstractions` | Core interfaces: `IAggregateRoot`, `IEventApplier`, storage/messaging/querying contracts |
 | `CascadeEsdm.SharedKernel` | Base implementations for aggregates and shared kernel types |
-| `CascadeEsdm.WriteModel.Abstractions` | Write-side interfaces: `ICommand`, `ICommandExecutor`, `ICommandEnvelope` |
+| `CascadeEsdm.WriteModel.Abstractions` | Write-side interfaces: `ICommandExecutor`, `IEventApplier`, command handling contracts |
 | `CascadeEsdm.WriteModel` | Command dispatch, aggregate hydration, event stream writing, concurrency, MSBuild integration |
 | `CascadeEsdm.ReadModel.Abstractions` | Read-side interfaces for projections and queries |
 | `CascadeEsdm.ReadModel` | Read model infrastructure |
-| `CascadeEsdm.Storage.CosmosDb` | Azure Cosmos DB event stream and read model storage |
+| `CascadeEsdm.Storage.CosmosDb` | Azure Cosmos DB event stream, projection persistence, and continuous-paging query storage |
+| `CascadeEsdm.Storage.SqlServer` | SQL Server 2025 projection persistence and indexed-paging query storage |
 | `CascadeEsdm.Storage.Azure` | Azure Table Storage implementation of `ITableStore<TEntity>` |
 | `CascadeEsdm.DistributedLocks` | Azure Storage distributed lock provider |
 | `CascadeEsdm.Logging.OpenTelemetry` | OpenTelemetry structured logging / Application Insights |
+| `CascadeEsdm.Messaging.AzureServiceBus` | Azure Service Bus message receiver for the policy listener |
 | `CascadeEsdm.EventExtractor` | Pre-build tool — extracts `IDomainEvent` records into a publishable events assembly |
 
 ---
@@ -37,21 +40,21 @@ Register Cascade in your DI host using the fluent builder. All three infrastruct
 ```csharp
 services.AddCascadeEsdm(cascade => cascade
     .WithInfrastructure(infra => infra
-        .UseCosmosDbStorage(storage => storage
+        .UsingCosmosDbStorage(storage => storage
             .WithConnectionString(connectionString)
             .WithDatabaseName("cascade")
             .WithEventStreamContainer<EventStreamContainer>())
-        .UseAzureDistributedLocks(locks => locks
+        .UsingAzureDistributedLocks(locks => locks
             .WithConnectionString(azuriteConnectionString))
-        .UseApplicationInsights())
+        .UsingApplicationInsights())
     .WithWriteModel(write => write
-        .WithExecutors(executors => executors
+        .UsingExecutors(executors => executors
             .AddCommandExecutor<AddPersonExecutor>()
             .AddCommandExecutor<ChangePersonFirstNameExecutor>())
-        .WithAppliers(appliers => appliers
+        .UsingAppliers(appliers => appliers
             .AddEventApplier<PersonAddedApplier>()
             .AddEventApplier<PersonFirstNameChangedApplier>())
-        .WithPolicies(policies => policies
+        .UsingPolicies(policies => policies
             .AddPolicy<SendWelcomeEmailPolicy>())));
 ```
 
@@ -69,31 +72,39 @@ The infrastructure builder requires three components:
 #### Storage Configuration
 
 ```csharp
-infra.UseCosmosDbStorage(storage => storage
+infra.UsingCosmosDbStorage(storage => storage
     .WithConnectionString(connectionString)
     .WithDatabaseName("cascade")
-    .WithEventStreamContainer<EventStreamContainer>())
+    .WithEventStreamContainer<EventStreamContainer>()
+    .WithViewContainer<ViewsContainer>())
 ```
 
 - `WithConnectionString(string)`: **Required** - Cosmos DB connection string
 - `WithDatabaseName(string)`: **Required** - Database name (defaults to "cascade")
 - `WithEventStreamContainer<TContainer>()`: **Required** - Specifies the container for event streams
+- `WithViewContainer<TContainer>()`: Optional for write-only endpoints, required before projection composition - Specifies the single container used for read-model views
 - `WithOptions(CosmosClientOptions)`: Optional - Configure Cosmos client options
 
-The `TContainer` type must implement `IDocumentContainerDefinition` and have a parameterless constructor:
+Event-stream containers implement `IEventStreamContainer`; view containers implement `IViewContainerDefinition`. Both marker interfaces inherit `IDocumentContainerDefinition`, and container types need a parameterless constructor:
 
 ```csharp
-public class EventStreamContainer : IDocumentContainerDefinition
+public class EventStreamContainer : IEventStreamContainer
 {
     public string Name => "eventstreams";
-    public string PartitionKeyPath => "/partitionKey";
+    public int TimeToLive => -1;
+}
+
+public class ViewsContainer : IViewContainerDefinition
+{
+    public string Name => "views";
+    public int TimeToLive => -1;
 }
 ```
 
 #### Distributed Locks Configuration
 
 ```csharp
-infra.UseAzureDistributedLocks(locks => locks
+infra.UsingAzureDistributedLocks(locks => locks
     .WithConnectionString(connectionString))
 ```
 
@@ -102,7 +113,7 @@ infra.UseAzureDistributedLocks(locks => locks
 #### Telemetry Configuration
 
 ```csharp
-infra.UseApplicationInsights()
+infra.UsingApplicationInsights()
 ```
 
 Registers OpenTelemetry-based logging with Application Insights.
@@ -127,7 +138,7 @@ After infrastructure is configured, you can register the write model components.
 #### Register Command Executors
 
 ```csharp
-write.WithExecutors(executors => executors
+write.UsingExecutors(executors => executors
     .AddCommandExecutor<TExecutor>()
     .AddCommandExecutor<TExecutor2>())
 ```
@@ -147,14 +158,14 @@ This registers:
 
 ```csharp
 // Or register all commands in an assembly at once:
-write.WithExecutors(executors => executors
+write.UsingExecutors(executors => executors
     .AddCommandsFromAssembly<OrderAggregate>())
 ```
 
 #### Register Event Appliers
 
 ```csharp
-write.WithAppliers(appliers => appliers
+write.UsingAppliers(appliers => appliers
     .AddEventApplier<TApplier>()
     .AddEventApplier<TApplier2>())
 ```
@@ -169,7 +180,7 @@ Registers the specified event appliers for handling events during aggregate hydr
 #### Register Policies
 
 ```csharp
-write.WithPolicies(policies => policies
+write.UsingPolicies(policies => policies
     .AddPolicy<SendWelcomeEmailPolicy>()
     .AddPoliciesFromAssembly<PersonAggregate>()
     .AddPoliciesFromNamespace<SendWelcomeEmailPolicy>())
@@ -181,22 +192,67 @@ Registers reactive policies that execute in response to domain events. See the [
 
 ```csharp
 cascade.WithReadModel(read => read
-    .WithViews(views => views
-        .AddView<OrderView, ViewsContainer>()))
+    .UsingProjection(projection => projection
+        .AddView<OrderView>()))
 ```
 
-Registers read model projections. `WithViews` requires a notification service to have been registered in `WithInfrastructure()` (e.g. via `UseSignalR`).
+Registers read model projections. `UsingProjection` requires a notification service to have been registered in `WithInfrastructure()` (e.g. via `UseSignalR`). View persistence uses the single `IViewContainerDefinition` implementation registered by infrastructure, normally Cosmos `WithViewContainer<TContainer>()`; zero or multiple view-container registrations fail during bootstrapping. Physical partition keys in that shared container are view-qualified so different view types cannot overwrite one another. Every added view must have exactly one concrete `ViewProfileConfiguration<TView>` implementation in the view's own assembly. Composition discovers and registers that configuration for projection mapping; zero or multiple configurations are collated across all added views and surfaced as one `AggregateException` during bootstrapping.
 
 | Method | Description |
 |---|---|
-| `AddView<TView, TContainer>()` | Registers a single view backed by the specified container |
-| `AddViewsFromAssembly<TExampleType>(getContainer)` | Discovers all `IView` implementations in the assembly and resolves each container via the provided delegate; throws if any view has no container resolved |
+| `AddView<TView>()` | Registers a single view using the infrastructure-selected view container |
+| `AddView(Type viewType)` | Registers a single view from a runtime type |
+| `AddViewsFromAssembly<TExampleType>()` | Discovers all `IView` implementations in the assembly containing `TExampleType` |
 
 ```csharp
 // Or using assembly scanning:
-read.WithViews(views => views
-    .AddViewsFromAssembly<OrderView>(viewType => typeof(ViewsContainer)))
+read.UsingProjection(projection => projection
+    .AddViewsFromAssembly<OrderView>())
 ```
+
+#### Register Projection Listener
+
+Register an Azure Service Bus receiver factory in infrastructure, then add one projection listener after the view projectors are registered. Every listener `AddView<TView>()` creates a receiver on the same topic with a unique per-view subscription:
+
+```csharp
+services.AddCascadeEsdm(cascade => cascade
+    .WithInfrastructure(infra => infra
+        .UsingCosmosDbStorage(storage => storage
+            .WithConnectionString(cosmosConnection)
+            .WithDatabaseName("cascade")
+            .WithEventStreamContainer<EventStreamContainer>()
+            .WithViewContainer<ViewsContainer>())
+        .UsingAzureServiceBusReceiverFactory(asb => asb
+            .WithConnectionString(serviceBusConnection)
+            .WithSessions()))
+    .WithReadModel(read => read
+        .UsingProjection(projection => projection
+            .AddView<OrderView>())
+        .AddProjectionListener(listener => listener
+            .WithTopic("domain-events")
+            .AddView<OrderView>())))
+```
+
+Use `UsingAzureServiceBusReceiverFactory(name, ...)` with `AddProjectionListener(name, ...)` when multiple keyed factories are needed to select a Service Bus connection or namespace. Only one projection listener may be registered per endpoint.
+
+Projection storage uses the view-qualified physical partition keys described below. The listener does not add another partition transformation; because partition-scoped notification groups derive from the physical partition key, those groups are view-specific.
+
+
+#### Register Read Model Queries
+
+Queries are configured after infrastructure through `UsingQuerying`. Use continuous result types for Cosmos and indexed result types for SQL Server; the two providers deliberately expose different paging capabilities:
+
+```csharp
+cascade.WithReadModel(read => read
+    .UsingQuerying(querying => querying
+        .AddViewQuery<OrderView, OrderFilter, OrderQuery,
+            IndexedPageResult<OrderView>, OrderQueryConfiguration>())))
+```
+
+- Cosmos DB supports `IContinuousPageFilter` and `PageResult<TView>`/`NotifyingPageResult<TView>`.
+- SQL Server 2025 supports `IIndexedPageFilter` and `IndexedPageResult<TView>`/`NotifyingIndexedPageResult<TView>`.
+- Opt into notification groups with `registration.WithNotifications()` and a result type implementing `INotifyingResult`.
+- The base `AddQuery` registration can be used for non-`IView` DTOs, custom storage models, custom translators, custom scope resolvers, and custom notification-group resolvers.
 
 ### Validation
 
@@ -338,8 +394,8 @@ Apply `[CommandLock]` to a command to acquire a distributed lock before executio
 Inject `ICommandHandler<TCommand>` via DI and call `HandleAsync`, passing a `CommandEnvelope<TCommand>`:
 
 ```csharp
-using CascadeEsdm.SharedKernel.ValueObjects;
-using CascadeEsdm.WriteModel;
+using CascadeEsdm.Contracts.ValueObjects;
+using CascadeEsdm.Contracts.Commands;
 using CascadeEsdm.WriteModel.CommandHandling;
 
 [ApiController]
@@ -355,8 +411,7 @@ public class OrdersController : ControllerBase
 
     [HttpPost]
     public async Task<IActionResult> PlaceOrder(
-        [FromBody] PlaceOrder command,
-        CancellationToken cancellationToken)
+        [FromBody] PlaceOrder command)
     {
         await _handler.HandleAsync(new CommandEnvelope<PlaceOrder>(
             command,
@@ -392,7 +447,7 @@ Command envelopes wrap commands with metadata required for processing. The frame
 | `Id` | `Guid` | Unique identifier for this command invocation |
 | `Type` | `string` | The command type name (typeof(TCommand).Name) |
 | `Command` | `ICommand` / `TCommand` | The wrapped command instance |
-| `SecurityContext` | `AuthenticatedContext` | User identity and tenant information |
+| `SecurityContext` | `AuthenticatedContext` | User identity (`UserIdentity`) with a read-only claim collection, and tenant information |
 | `Channel` | `ClientChannel` | Originating channel (e.g., API, WebSocket) |
 | `Time` | `DateTimeOffset` | When the command was created (UTC) |
 
@@ -447,7 +502,7 @@ public record OrderPlaced(Guid OrderId, string Reference) : IDomainEvent;
 
 #### Definition
 
-Event envelopes wrap domain events with metadata required for storage, routing, and projection. The `EventEnvelope` is a record in `CascadeEsdm.SharedKernel.Events` that contains the event plus all contextual information about when, why, and by whom the event was created.
+Event envelopes wrap domain events with metadata required for storage, routing, and projection. The `EventEnvelope` is a record in `CascadeEsdm.Contracts.Events` that contains the event plus all contextual information about when, why, and by whom the event was created.
 
 #### Properties
 
@@ -506,11 +561,11 @@ The extension method automatically:
 - Event appliers do not need to validate the event — it is a historical fact.
 - When setting ValueObject properties of an entity during applier execution, use `new()` to reduce `using` statements.
 - The `IEventApplier` does not need (and should not) change the `LastSequence` property of the aggregate.
-- Event appliers are registered in the composition root via `WithAppliers`.
+- Event appliers are registered in the composition root via `UsingAppliers`.
 - Event appliers should be **optimistic** in approach — since they are replaying historical events, they do not need to verify or validate using if statements.
 
 ```csharp
-using CascadeEsdm.SharedKernel.Events;
+using CascadeEsdm.Contracts.Events;
 using CascadeEsdm.WriteModel.Hydration;
 
 public record PersonFirstNameChanged(Guid PersonId, string FirstName) : IDomainEvent;
@@ -545,12 +600,12 @@ aggregate.Person.FirstName = new(@event.FirstName);
 | `AddEventAppliersFromAssembly<TExampleType>()` | Discovers and registers all `IEventApplier<,>` implementations in the assembly containing `TExampleType` |
 
 ```csharp
-write.WithAppliers(appliers => appliers
+write.UsingAppliers(appliers => appliers
     .AddEventApplier<OrderPlacedApplier>()
     .AddEventApplier<OrderCancelledApplier>())
 
 // Or register all appliers in an assembly at once:
-write.WithAppliers(appliers => appliers
+write.UsingAppliers(appliers => appliers
     .AddEventAppliersFromAssembly<OrderAggregate>())
 ```
 
@@ -590,13 +645,13 @@ A single event can activate zero or many policies. All supporting policies execu
 - `Supports(EventEnvelope)` determines whether the policy handles a given event. Pattern-match on `envelope.Event`.
 - `ExecuteAsync(EventEnvelope, CancellationToken)` performs the side-effect.
 - Policies must not mutate aggregate state — they trigger further commands or external actions.
-- Policies are registered via `WithPolicies()` on the `WriteModelBuilder`.
+- Policies are registered via `UsingPolicies()` on the `WriteModelBuilder`.
 - Place policies in a `Policies` folder within the aggregate directory.
 
 ### Implementation
 
 ```csharp
-using CascadeEsdm.SharedKernel.Events;
+using CascadeEsdm.Contracts.Events;
 using CascadeEsdm.WriteModel.Policies;
 
 internal class SendWelcomeEmailPolicy : IPolicy
@@ -622,7 +677,7 @@ internal class SendWelcomeEmailPolicy : IPolicy
 ### Registration
 
 ```csharp
-write.WithPolicies(policies => policies
+write.UsingPolicies(policies => policies
     .AddPolicy<SendWelcomeEmailPolicy>()
     .AddPoliciesFromAssembly<PersonAggregate>()
     .AddPoliciesFromNamespace<SendWelcomeEmailPolicy>())
@@ -655,6 +710,180 @@ Domain/
       SendWelcomeEmailPolicy.cs
       NotifyAdminPolicy.cs
 ```
+
+---
+
+## Policy Listener
+
+### Purpose
+
+The policy listener bridges an external message bus to the policy dispatcher. It runs as an `IHostedService`, receiving serialised `EventEnvelope` messages from an `IMessageReceiver`, deserialising them, and dispatching them to registered policies via `IPolicyDispatcher`.
+
+### Abstractions
+
+| Type | Purpose |
+|---|---|
+| `Message` | Transport-agnostic envelope: `Body` (string) + `ApplicationProperties` (`IReadOnlyDictionary<string, object>`) |
+| `MessageAction` | Action after processing: `Complete`, `Abandon`, `DeadLetter`, `Schedule` |
+| `IMessageReceiver` | Transport-agnostic interface: `StartAsync`, `StopAsync`, `ApplyActionAsync` |
+| `IMessageExceptionHandler` | Returns the `MessageAction` to apply when processing fails |
+| `DefaultMessageExceptionHandler` | Built-in handler — always returns `MessageAction.DeadLetter` |
+
+All abstractions are in `CascadeEsdm.SharedKernel.Infrastructure.Messaging`.
+
+### Composition
+
+Wire up the policy listener after `UsingPolicies` and an `IMessageReceiver` registration. Use `AddPolicyListener` (preferred) or `UsingPolicyListener` (backwards-compatible alias):
+
+```csharp
+services.AddCascadeEsdm(cascade => cascade
+    .WithInfrastructure(infra => infra
+        .UsingCosmosDbStorage(storage => storage
+            .WithConnectionString(cosmosConnection)
+            .WithDatabaseName("cascade")
+            .WithEventStreamContainer<EventStreamContainer>())
+        .UsingAzureDistributedLocks(locks => locks
+            .WithConnectionString(storageConnection))
+        .UsingApplicationInsights()
+        .UsingAzureServiceBusReceiver(asb => asb
+            .WithConnectionString(serviceBusConnection)
+            .WithTopic("domain-events")
+            .WithSubscription("policy-handler")))
+    .WithWriteModel(write => write
+        .UsingExecutors(executors => executors
+            .AddCommandsFromAssembly<OrderAggregate>())
+        .UsingAppliers(appliers => appliers
+            .AddEventAppliersFromAssembly<OrderAggregate>())
+        .UsingPolicies(policies => policies
+            .AddPoliciesFromAssembly<OrderAggregate>())
+        .AddPolicyListener()));
+```
+
+### Validation
+
+`AddPolicyListener` validates at startup:
+- `IPolicyDispatcher` is registered (call `UsingPolicies` first) — throws `InvalidOperationException` if missing
+- An `IMessageReceiver` is registered with the matching key — for named listeners, checks for a keyed registration; for unnamed, checks for a standard registration
+- `DefaultMessageExceptionHandler` is constructed inline when no handler is specified via `WithExceptionHandler<T>()` (not registered globally in DI)
+
+### Custom Serialisation
+
+Override the default `ForMessageBus()` serialisation settings:
+
+```csharp
+.UsingPolicyListener(listener => listener
+    .WithSerialisationSettings(myCustomOptions))
+```
+
+### Azure Service Bus
+
+The `CascadeEsdm.Messaging.AzureServiceBus` package provides `AzureServiceBusReceiver : IMessageReceiver`, configured via `UsingAzureServiceBusReceiver` on the infrastructure builder:
+
+```csharp
+// Unnamed (default) listener
+infra.UsingAzureServiceBusReceiver(asb => asb
+    .WithConnectionString(connectionString)  // required
+    .WithTopic(topicName)                    // required
+    .WithSubscription(subscriptionName))     // required
+
+// Named listener
+infra.UsingAzureServiceBusReceiver("orders", asb => asb
+    .WithConnectionString(connectionString)
+    .WithTopic("orders")
+    .WithSubscription("policy-handler"))
+```
+
+All three settings are required — `InvalidOperationException` if any is missing. The named overload registers the receiver as a keyed service under the given name.
+
+### Multiple Listeners
+
+To listen to multiple Service Bus topics/subscriptions, call `AddPolicyListener` and `UsingAzureServiceBusReceiver` multiple times with matching name keys. Each produces an independent `IHostedService`. All share the same `IPolicyDispatcher` and policies.
+
+Recommended: define names as constants to avoid mismatches:
+
+```csharp
+public static class PolicyListeners
+{
+    public const string Orders = "orders";
+    public const string Payments = "payments";
+}
+```
+
+Composition:
+
+```csharp
+// infra
+.UsingAzureServiceBusReceiver(asb => asb              // default
+    .WithConnectionString(conn1)
+    .WithTopic("domain-events")
+    .WithSubscription("policy-handler"))
+.UsingAzureServiceBusReceiver(PolicyListeners.Orders, asb => asb
+    .WithConnectionString(conn2)
+    .WithTopic("orders")
+    .WithSubscription("policy-handler"))
+
+// write model
+.AddPolicyListener()                                        // default
+.AddPolicyListener(PolicyListeners.Orders)                  // binds to "orders" receiver
+.AddPolicyListener(PolicyListeners.Payments, l => l         // per-listener overrides
+    .WithSerialisationSettings(myOptions)
+    .WithExceptionHandler<MyExceptionHandler>())
+```
+
+Per-listener overrides:
+- `WithSerialisationSettings(JsonSerializerOptions)` — custom deserialisation
+- `WithExceptionHandler<THandler>()` — custom exception handler (must be registered in DI by caller)
+
+A name mismatch throws `InvalidOperationException` at startup.
+
+### Custom Transport
+
+Implement `IMessageReceiver` for a different message bus and register it before `AddPolicyListener`:
+
+```csharp
+services.AddSingleton<IMessageReceiver, RabbitMqReceiver>();
+```
+
+---
+
+## Event Stream Publisher
+
+### Purpose
+
+The event stream publisher publishes the persisted event stream to a message bus — the write-side counterpart to the policy listener. It runs as an `IHostedService` that reads `EventDocument`s via an `IEventStreamFeed` supplied by the storage provider and sends each `EventEnvelope` to a designated bus topic via `IMessageSender`. Consumers may be policies, view projectors, or other subscribers. Delivery is at-least-once — a failed batch is redelivered because the feed does not checkpoint progress.
+
+### Abstractions
+
+| Type | Purpose |
+|---|---|
+| `IEventStreamFeed<TDocument>` | Feed abstraction (`SharedKernel.Infrastructure.Storage`): `StartAsync(handler)`, `StopAsync` — pushes `IReadOnlyList<TDocument>` batches; implemented per storage provider |
+| `CosmosEventStreamFeed<TDocument>` | Cosmos DB change-feed implementation, registered open-generic by `UsingCosmosDbStorage` |
+| `EventStreamPublisher` | WriteModel `IHostedService` — serialises envelopes and sends via `IMessageSender` |
+
+### Composition
+
+Requires a storage provider that registers `IEventStreamFeed<>` (e.g. `UsingCosmosDbStorage`) and a messaging provider that registers `IMessageSender` (e.g. `UsingAzureServiceBusSender`) on the infrastructure builder, then:
+
+```csharp
+.WithWriteModel(write => write
+    // ... executors, appliers ...
+    .AddEventStreamPublisher(configure: publisher => publisher
+        .WithTopic("domain-events")))
+```
+
+`AddEventStreamPublisher` can only be called once. An optional `name` argument selects a keyed `IMessageSender`.
+
+### Options
+
+- `WithTopic(string)` / `WithTopic(Func<EventEnvelope, string>)` — fixed or per-envelope topic (**required**)
+- `WithSessionIdProvider(Func<EventEnvelope, string?>)` — session id per envelope; default `envelope.Subject.Value`; return null/empty for no session
+- `WithSerialisationSettings(JsonSerializerOptions)` — bus payload settings; default `DefaultSerialisationSettings.ForMessageBus()` (schema `$type` names)
+
+### Serialisation and Delivery
+
+- Bus `$type` = schema name (`ForMessageBus`) — matches `PolicyListener` and other bus consumers; do not change it.
+- Messages are sent in received order via `SendBatchAsync`, grouped by resolved topic.
+- The feed implementation is provider-specific: the Cosmos DB feed reuses the registered `CosmosClient` and auto-creates a `leases` container (`/id`) in the same database for change-feed checkpoints.
 
 ---
 
@@ -710,20 +939,45 @@ For ValueObjects that represent domain values (names, descriptions, etc.):
 - If validation is required, use a constant `Pattern` property and check using regex (for strings). Throw a `System.ComponentModel.DataAnnotations.ValidationException` on failure, or a suitable exception inheriting from `ExceptionBase`.
 
 ```csharp
-public record EmailAddress(string Value) : IValueObject<string>
+public record PostalCode(string Value) : IValueObject<string>
 {
-    private const string Pattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
+    private const string Pattern = @"^[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$";
 
-    public EmailAddress(string value) : this(value)
+    public PostalCode(string value) : this(value)
     {
         if (!Regex.IsMatch(value, Pattern))
-            throw new ValidationException($"Invalid email address: {value}");
+            throw new ValidationException($"Invalid postal code: {value}");
     }
 
-    public static implicit operator EmailAddress(string value) => new(value);
-    public static implicit operator string(EmailAddress vo) => vo.Value;
+    public static implicit operator PostalCode(string value) => new(value);
+    public static implicit operator string(PostalCode vo) => vo.Value;
 }
 ```
+
+### User Identity
+
+`UserIdentity` is an `IValueObject<Guid>` that represents the authenticated user. It carries the user's identifier plus a read-only `IReadOnlyCollection<Claim>` for authorisation decisions later in the pipeline.
+
+```csharp
+using CascadeEsdm.Contracts.Security;
+using CascadeEsdm.Contracts.ValueObjects;
+using Claim = CascadeEsdm.Contracts.Security.Claim;
+using System.Security.Claims;
+
+var identity = new UserIdentity(
+    Guid.NewGuid(),
+    new[] { new Claim(ClaimTypes.Role, "admin") });
+
+ClaimsIdentity claimsIdentity = identity.ToClaimsIdentity();
+```
+
+`Claim` is a serialisable local record that mirrors `System.Security.Claims.Claim`:
+
+```csharp
+public record Claim(string Type, string Value, string? ValueType = null, string? Issuer = null, string? OriginalIssuer = null);
+```
+
+Default values are `http://www.w3.org/2001/XMLSchema#string` for `ValueType` and `LOCAL AUTHORITY` for `Issuer`. The claim collection is immutable. `Claim` provides `ToSystemClaim()` and `FromSystemClaim()` for conversion to and from the ASP.NET claim type.
 
 ---
 
@@ -780,7 +1034,7 @@ At pre-build time the tool:
 2. **Strips** write-model-only concerns from each file — `IEventApplier` classes, and `using` directives for write-model namespaces
 3. **Rewrites** namespaces from your write-model root (e.g. `Acme.Orders.WriteModel`) to a schema root (e.g. `Acme.Orders.Schema`)
 4. **Resolves** any external enum dependencies referenced by event records but defined in non-event files, and copies them into an `Enums/` subfolder
-5. **Generates** a standalone `.csproj` referencing only `CascadeEsdm.SharedKernel.Abstractions` (on first run; never overwritten thereafter)
+5. **Generates** a standalone `.csproj` referencing `CascadeEsdm.Contracts` and `CascadeEsdm.SharedKernel.Abstractions` (on first run; never overwritten thereafter)
 6. **Reports** what was found and written to stdout
 
 The result is a compilable events-only project your consumers can reference without pulling in any write-model code.
@@ -844,10 +1098,10 @@ If `CascadeEventsAssemblyName` is not set, the tool strips a recognised write-mo
 
 When publishing an `EventEnvelope` to a service bus topic, the `IDomainEvent` stored in `Event` must carry a `$type` discriminator that consumers can resolve without access to the write-model assembly.
 
-`DefaultSerialisationSettings.ForServiceBusPublishing()` provides serialiser options that rewrite the `$type` from the write-model identity to the schema assembly identity automatically — no configuration required:
+`DefaultSerialisationSettings.ForMessageBus()` provides serialiser options that rewrite the `$type` from the write-model identity to the schema assembly identity automatically — no configuration required:
 
 ```csharp
-var options = DefaultSerialisationSettings.ForServiceBusPublishing();
+var options = DefaultSerialisationSettings.ForMessageBus();
 var json = JsonSerializer.Serialize(envelope, options);
 ```
 
@@ -857,7 +1111,7 @@ Given a write-model event `Acme.Orders.WriteModel.Orders.Events.OrderPlaced` in 
 Acme.Orders.Schema.Orders.Events.OrderPlaced, Acme.Orders.Schema
 ```
 
-This is exactly what the schema assembly contains. A consumer that references `Acme.Orders.Schema` and uses the same `ForServiceBusPublishing()` options (or `UsingTypeQualifiedName()` with the schema assembly loaded) can deserialise the envelope without any additional wiring.
+This is exactly what the schema assembly contains. A consumer that references `Acme.Orders.Schema` and uses the same `ForMessageBus()` options (or `UsingTypeQualifiedName()` with the schema assembly loaded) can deserialise the envelope without any additional wiring.
 
 #### How the mapping works
 
@@ -947,6 +1201,10 @@ If a non-primitive type is genuinely part of the public event contract, add a re
   - `CascadeEsdm.WriteModel.Composition`
   - `CascadeEsdm.WriteModel.EventStream`
 
+#### What is always added
+
+- `using System;` — guaranteed present in every generated file regardless of whether the source includes it
+
 ### Cohesion vs Abstraction
 
 The core tension this tool resolves is between two legitimate pressures:
@@ -976,6 +1234,7 @@ On first run a `.csproj` is created with a single dependency:
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="CascadeEsdm.Contracts" Version="*" />
     <PackageReference Include="CascadeEsdm.SharedKernel.Abstractions" Version="*" />
   </ItemGroup>
 
@@ -1016,7 +1275,7 @@ All of this is expressed declaratively through a fluent configuration API — no
 | Term | Description |
 |---|---|
 | **View** | A read-model row — the materialised, query-optimised projection of events. Implements `IView` |
-| **Partition** | The storage partition key for a view. Declared via `[PartitionFormat]` attribute |
+| **Partition** | The physical storage partition key for a view. The authored base format is declared via `[PartitionFormat]`; the final key is always view-qualified |
 | **ViewProfileConfiguration** | The entry point for mapping events to a view. Package users inherit this and override `Configure` |
 | **Row Locator** | How an event finds the target row — a key-value pair identifying which view property to match against |
 | **Mutation Strategy** | What the event does to the row — `AddsNewRow`, `ChangesRows`, or `RemovesRows` |
@@ -1069,7 +1328,7 @@ public class OrderView : IAuthoredView
 
 #### PartitionFormat
 
-The `[PartitionFormat]` attribute declares how the storage partition key is composed. Supported tokens:
+The `[PartitionFormat]` attribute declares the authored base format for the storage partition key. Supported tokens:
 
 | Token | Source |
 |---|---|
@@ -1086,9 +1345,21 @@ Examples:
 [PartitionFormat("attendees-{tenantId}-{partitionId}")]   // tenant + explicit
 ```
 
+##### Physical partition keys
+
+`[PartitionFormat]` is the authored base format, not the final physical Cosmos partition key. After all supported tokens have been substituted, the framework unconditionally appends `-` followed by the view type's simple name converted to lowercase using invariant-culture rules. For example, `[PartitionFormat("orders")]` on `OrderView` stores rows in `orders-orderview`, while `[PartitionFormat("lineitems-{partitionId}")]` on `LineItemView` stores rows in `lineitems-<resolved-id>-lineitemview`.
+
+This qualification is deliberate isolation: two view types can use the same authored partition format and even the same logical row ID in the shared view container without overwriting one another. The suffix is always applied, even when the authored format already contains the view name; do not add conditional logic or rely on string matching to avoid it.
+
+Partition-scoped notification groups are derived from the physical partition key, so those groups are view-specific. Notification groups derived directly from a row ID are unaffected.
+
+Because the qualifier is the simple type name rather than a namespace-qualified name, view types sharing one view container must have distinct simple names case-insensitively. This convention is documented but not composition-enforced.
+
+This change intentionally does not include migration, backfill, or dual-read behavior. Rows previously written under unqualified keys are not read automatically; if any adopter-maintained rows exist, they must be replayed or migrated outside this projection path. The current repository has no production or test data requiring transformation.
+
 ### Step 2 — Create the Configuration
 
-Inherit `ViewProfileConfiguration<TView>` and override `Configure`. This is the only method package users implement — the framework calls `Build` internally:
+Inherit `ViewProfileConfiguration<TView>` and override `Configure`. This is the only method package users implement — the framework calls `Build` internally. The configuration must be defined in the same assembly as the view. Every view added through `UsingProjection` requires exactly one concrete configuration; zero or multiple configurations are collated across the composed views and fail bootstrapping with one `AggregateException`:
 
 ```csharp
 using CascadeEsdm.ReadModel.Projecting.Configuration;
@@ -1332,6 +1603,110 @@ internal class LineItemViewConfiguration : ViewProfileConfiguration<LineItemView
 - Use `.ConvertUsing` only when member-level mapping is insufficient (e.g. collection mutations)
 - The `EventEnvelope` is available as the second parameter in locator lambdas (`o` or `envelope`) — access `Subject`, `Time`, `SecurityContext` etc.
 - For explicit partitions, the partition identifier must be resolved **before** the row locator (`.UsingPartitionIdentifier` → `.AndRowLocator`)
+
+---
+
+## Read Model Querying
+
+### Overview
+
+Cascade querying is a storage-neutral read-side pipeline. Application code defines a filter and a `Guid` single-query type near the read model, configures logical model-property mappings fluently, and resolves a typed handler from DI. The framework compiles the filter into a typed provider-neutral query specification. Storage providers translate that specification at the provider edge.
+
+Consumers must not write Cosmos SQL, SQL Server T-SQL, JSON paths, column names, or provider-specific regular-expression syntax. Query keys are always `Guid` values; non-`Guid` keys are unsupported.
+
+### Filter and single-query contracts
+
+A paged filter implements exactly one paging contract:
+
+- `IContinuousPageFilter`: positive `PageSize` plus opaque `ContinuationToken`
+- `IIndexedPageFilter`: zero-based `PageIndex` plus positive `PageSize`
+
+A single-row query implements `ISingleQuery` with a `Guid Id`. Both shapes carry `AuthenticatedContext SecurityContext` and optional `Guid? ParentId` through `IQueryContext`. `SecurityContext` is required at execution time; `ParentId` is required when the view partition format contains `{partitionId}`.
+
+### Fluent query configuration
+
+Create one `QueryConfiguration<TModel, TFilter>` per model/filter pair and explicitly map the logical key:
+
+```csharp
+internal class OrderQueryConfiguration : QueryConfiguration<OrderView, OrderFilter>
+{
+    protected override void Configure(QueryConfigurationBuilder<OrderView, OrderFilter> query)
+    {
+        query.Key(x => x.Id)
+            .Filter(x => x.Search).StringContainsIn(x => x.Reference, x => x.Status)
+            .Filter(x => x.Status).EqualTo(x => x.Status)
+            .Filter(x => x.TotalRange).RangeOf(x => x.Total)
+            .Filter(x => x.ReferencePattern).PatternIn(x => x.Reference)
+            .Filter(x => x.Active).EqualTo(x => x.Active)
+            .OrderBy(x => x.Reference)
+            .ThenByDescending(x => x.Total);
+    }
+}
+```
+
+Configuration uses model-property expressions only. Physical document fields, columns, and JSON paths belong to the provider.
+
+### Filter semantics
+
+- Null filter values omit predicates.
+- Non-nullable defaults are real values: `0`, `false`, and empty string are not omitted.
+- Different filter properties combine with AND.
+- Multiple target properties for one filter property combine with OR.
+- String equality is case-sensitive; string containment is case-insensitive.
+- Array containment checks whether the target collection contains the single supplied value.
+- `QueryRange<T>` boundaries are inclusive; a null boundary is open in `From`, `UpTo`, or `Between`; two null boundaries omit the predicate; inverted non-null ranges fail validation.
+- Supported scalar/array element types are string, boolean, `Guid`, and numeric `byte`, `short`, `int`, `long`, `float`, `double`, `decimal`. Decimal querying supports at most 15 total integer and fractional digits, with at most 10 fractional digits, a conservative contract that keeps values distinct across Cosmos numeric querying and SQL Server decimal(38, 10); outside values fail validation rather than rounding.
+- `QueryPattern` supports a conservative cross-provider regex subset with case-sensitive or case-insensitive matching. Lookarounds, backreferences, named groups, inline options, atomic groups, comments, and conditional constructs are rejected before provider execution.
+- The logical key ascending is appended as a deterministic ordering tie-breaker unless already configured.
+
+### Provider capabilities
+
+| Provider | Paging | Requirement/behaviour |
+|---|---|---|
+| Cosmos DB | Continuous only | Uses provider continuation tokens, one `ReadNextAsync` per public page request, and the requested positive `MaxItemCount`; indexed paging throws `QueryCapabilityException` |
+| SQL Server 2025 | Indexed only | Provides filtered/scoped `TotalCount` and zero-based indexed pages; continuous paging throws `QueryCapabilityException`; requires compatibility level 170 for `REGEXP_LIKE` |
+
+A page size is a maximum, not a minimum. Null continuation means continuous paging is complete. Invalid or foreign tokens fail with `QueryValidationException`. Out-of-range indexed pages are empty while count metadata remains correct.
+
+### Executing view queries
+
+Resolve `IViewQueryHandler<TView,TFilter,TQuery,TPageResult>` and call `GetPageAsync` or `GetSingleAsync`:
+
+```csharp
+var handler = serviceProvider.GetRequiredService<
+    IViewQueryHandler<OrderView, OrderFilter, OrderQuery, IndexedPageResult<OrderView>>>();
+
+var page = await handler.GetPageAsync(new OrderFilter
+{
+    SecurityContext = authenticatedContext,
+    Search = "urgent",
+    PageIndex = 0,
+    PageSize = 25
+});
+
+var single = await handler.GetSingleAsync(new OrderQuery(orderId)
+{
+    SecurityContext = authenticatedContext
+});
+```
+
+A single-row miss returns `ISingleResult<T>.Result == null`; it is not an exception. Storage and runtime failures propagate rather than masquerading as misses.
+
+### Notifications and scope
+
+`IView` queries use the same `[PartitionFormat]`-derived logical scope as projection. With `WithNotifications()` and a notifying result type, both page and single results carry the corresponding `NotificationGroup`; a single miss retains the group so clients can observe a later add. Scope routing is not authorisation and does not evaluate claims or `ClientPermissions`.
+
+### Third-party/non-`IView` extension
+
+Use `AddQuery` rather than `AddViewQuery` for ordinary DTOs or custom storage rows. A custom provider implements `IQueryStorage<TStorageModel>` and receives only the compiled provider-neutral specification, a `Guid` key, exactly one `ViewScope`, and a page request. Handler-produced specifications also carry the resolved scope and page request as provider-neutral execution metadata. The provider never receives the consumer filter or single-query type. Use `WithTranslator<TStorageModel,TTranslator>()`, `WithScopeResolver<TResolver>()`, `WithNotificationGroupResolver<TResolver>()`, `WithPageResultFactory<...>()`, and `WithSingleResultFactory<TFactory>()` for custom adaptation; these overrides are isolated per model/filter registration. Non-`IView` notification enrichment requires a valid custom notification-group resolver.
+
+### Validation rules for AI agents
+
+- Do not invent non-`Guid` keys, cross-partition fan-out, provider query text, or consumer-filter reflection.
+- Do not implement both/neither paging filter interfaces on one filter type.
+- Do not use continuous result/filter shapes with SQL Server or indexed shapes with Cosmos.
+- Do not treat scope resolution as authorisation.
+- Invalid mappings, duplicate configuration, unsupported types/patterns, and provider capability mismatches must fail explicitly before execution.
 
 ---
 

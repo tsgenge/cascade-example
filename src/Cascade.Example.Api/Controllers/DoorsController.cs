@@ -1,8 +1,8 @@
 using Cascade.Example.Api.Extensions;
 using Cascade.Example.BuildContext.Domain.Doors.Commands;
 using Cascade.Example.BuildContext.Domain.Doors.ValueObjects;
-using CascadeEsdm.SharedKernel.ValueObjects;
-using CascadeEsdm.WriteModel;
+using CascadeEsdm.Contracts.ValueObjects;
+using CascadeEsdm.Contracts.Commands;
 using CascadeEsdm.WriteModel.CommandHandling;
 using Microsoft.AspNetCore.Mvc;
 
