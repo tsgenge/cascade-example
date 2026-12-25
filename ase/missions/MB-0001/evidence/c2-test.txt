@@ -1,0 +1,10 @@
+Test run for /home/ubuntu/repos/cascade-example/tests/Cascade.Example.UnitTests/bin/Release/net10.0/Cascade.Example.UnitTests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Test run for /home/ubuntu/repos/cascade-example/tests/Cascade.Example.IntegrationTests/bin/Release/net10.0/Cascade.Example.IntegrationTests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 40 ms - Cascade.Example.UnitTests.dll (net10.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
+No test is available in /home/ubuntu/repos/cascade-example/tests/Cascade.Example.IntegrationTests/bin/Release/net10.0/Cascade.Example.IntegrationTests.dll. Make sure that test discoverer & executors are registered and platform & framework version settings are appropriate and try again.
+
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.

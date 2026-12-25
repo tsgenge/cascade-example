@@ -1,0 +1,8 @@
+/home/ubuntu/repos/cascade-example/src/Cascade.Example.BuildContext.Schema/Cascade.Example.BuildContext.Schema.csproj:13:    <PackageReference Include="CascadeEsdm.SharedKernel.Abstractions" Version="1.0.153-alpha.20261225.3" />
+/home/ubuntu/repos/cascade-example/src/Cascade.Example.Api/Cascade.Example.Api.csproj:91:      <PackageReference Include="CascadeEsdm.DistributedLocks" Version="1.0.153-alpha.20261225.3" />
+/home/ubuntu/repos/cascade-example/src/Cascade.Example.Api/Cascade.Example.Api.csproj:92:      <PackageReference Include="CascadeEsdm.Logging.OpenTelemetry" Version="1.0.153-alpha.20261225.3" />
+/home/ubuntu/repos/cascade-example/src/Cascade.Example.Api/Cascade.Example.Api.csproj:93:      <PackageReference Include="CascadeEsdm.Storage.Azure" Version="1.0.153-alpha.20261225.3" />
+/home/ubuntu/repos/cascade-example/src/Cascade.Example.Api/Cascade.Example.Api.csproj:94:      <PackageReference Include="CascadeEsdm.Storage.CosmosDb" Version="1.0.153-alpha.20261225.3" />
+/home/ubuntu/repos/cascade-example/src/Cascade.Example.Api/Cascade.Example.Api.csproj:95:      <PackageReference Include="CascadeEsdm.WriteModel" Version="1.0.153-alpha.20261225.3" />
+/home/ubuntu/repos/cascade-example/src/Cascade.Example.BuildContext/Cascade.Example.BuildContext.csproj:10:      <PackageReference Include="CascadeEsdm.AIContext" Version="1.0.153-alpha.20261225.3" />
+/home/ubuntu/repos/cascade-example/src/Cascade.Example.BuildContext/Cascade.Example.BuildContext.csproj:11:      <PackageReference Include="CascadeEsdm.WriteModel.Abstractions" Version="1.0.153-alpha.20261225.3" />
