@@ -1,10 +1,10 @@
 using Cascade.Example.BuildContext.Domain.Doors.Events;
 using Cascade.Example.BuildContext.Domain.Doors.ValueObjects;
-using CascadeEsdm.SharedKernel.Events;
+using CascadeEsdm.Contracts.Events;
 using CascadeEsdm.SharedKernel.Exceptions;
 using CascadeEsdm.SharedKernel.Security;
-using CascadeEsdm.SharedKernel.ValueObjects;
-using CascadeEsdm.WriteModel;
+using CascadeEsdm.Contracts.ValueObjects;
+using CascadeEsdm.Contracts.Commands;
 using CascadeEsdm.WriteModel.CommandHandling;
 
 namespace Cascade.Example.BuildContext.Domain.Doors.Commands;

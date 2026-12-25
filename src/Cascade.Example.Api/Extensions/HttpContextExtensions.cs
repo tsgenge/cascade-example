@@ -1,4 +1,4 @@
-using CascadeEsdm.SharedKernel.Security;
+using CascadeEsdm.Contracts.Security;
 
 namespace Cascade.Example.Api.Extensions;
 

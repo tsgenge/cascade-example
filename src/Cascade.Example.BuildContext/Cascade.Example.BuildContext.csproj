@@ -7,8 +7,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <PackageReference Include="CascadeEsdm.AIContext" Version="1.0.81-alpha" />
-      <PackageReference Include="CascadeEsdm.WriteModel.Abstractions" Version="1.0.81-alpha" />
+      <PackageReference Include="CascadeEsdm.AIContext" Version="1.0.153-alpha.20261225.3" />
+      <PackageReference Include="CascadeEsdm.WriteModel.Abstractions" Version="1.0.153-alpha.20261225.3" />
     </ItemGroup>
 
     <ItemGroup>
