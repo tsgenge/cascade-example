@@ -7,32 +7,33 @@ mission_runbook: none
 mentorship: MP-MB-0001@1
 mentorship_packs:
   - MP-cascade-example-core@1
-resolutions: []
-readiness: code-complete
+resolutions:
+  - RR-MB-0001-01
+readiness: merge-ready
 branch: devin/1798203848-ase-mission-prerelease-cascade
 reviewed_commit: ba801653900ff53260eb41e038d13fb43062e46f
 pr: https://github.com/tsgenge/cascade-example/pull/3
 risk_tier: medium
 challenge_status: satisfied
 created: 2026-12-25
-review_outcome: pending
-review_resolution: none
+review_outcome: accepted
+review_resolution: RR-MB-0001-01
 ---
 
 # MRP-MB-0001: Use Cascade ESDM prerelease 1.0.153-alpha.20261225.3
 
 ## Summary [core]
 
-Code-complete: 7/7 acceptance properties have local passing evidence, but runtime/integration behavior is essentially unverified because the integration assembly has no discoverable tests.
+Merge-ready and accepted: 7/7 acceptance properties have passing local evidence under RR-MB-0001-01.
 All direct Cascade references are pinned to `1.0.153-alpha.20261225.3`; Release build and the available test command pass; event extraction runs successfully with the matching prerelease tool.
-MRP challenge is satisfied; residual risks are thin runtime coverage and future AIContext regeneration overwriting manually corrected local guidance.
-Decision needed: repo-owner judgment of `accept`, `changes required`, or `reject` on https://github.com/tsgenge/cascade-example/pull/3.
+MRP challenge is satisfied; accepted residual risks are thin runtime coverage and future AIContext regeneration overwriting manually corrected local guidance.
+Closure is authorized for https://github.com/tsgenge/cascade-example/pull/3; runtime/integration behavior remains essentially unverified because the integration assembly has no discoverable tests.
 
 ## Review history [core]
 
 | Reviewed commit | Reviewer | Date | Judgment | Resolution Record | Blocker or disposition |
 |---|---|---|---|---|---|
-| ba801653900ff53260eb41e038d13fb43062e46f | pending | pending | pending | none | awaiting explicit repo-owner merge-readiness judgment |
+| ba801653900ff53260eb41e038d13fb43062e46f | Tim Genge | 2026-12-25 | accept | RR-MB-0001-01 | accepted; final delivery gates passed and closure authorized |
 
 ## 1. Scope-to-proof map [core]
 
@@ -132,7 +133,7 @@ evidence:
 - **Workflow Runbook:** WR-cascade-example-dotnet@1
 - **Mission Runbook:** none
 - **Mentorship Packs:** MP-MB-0001@1, derived from MP-cascade-example-core@1
-- **Resolution Records:** none
+- **Resolution Records:** RR-MB-0001-01 (acceptance of this MRP)
 - **Consultation Request Packs raised:** none
 - **Key tool outputs / logs / traces:** E-1 through E-3; implementation commits `9f4675a` and `ba80165`; continuity pack `CP-MB-0001`
 
@@ -162,3 +163,4 @@ evidence:
 | Reviewed commit | Date | Pack change | Author | Model |
 |---|---|---|---|---|
 | ba801653900ff53260eb41e038d13fb43062e46f | 2026-12-25 | Initial merge-readiness pack | Devin | unknown exact model |
+| ba801653900ff53260eb41e038d13fb43062e46f | 2026-12-25 | Recorded acceptance under RR-MB-0001-01 and recalculated readiness as merge-ready | Devin | unknown exact model |

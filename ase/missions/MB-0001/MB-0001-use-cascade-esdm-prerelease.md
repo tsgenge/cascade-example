@@ -2,7 +2,7 @@
 id: MB-0001
 title: Use Cascade ESDM prerelease 1.0.153-alpha.20261225.3
 version: 1
-status: active
+status: done
 owner: Tim Genge
 approver: Tim Genge
 approved: 2026-12-25
@@ -14,7 +14,8 @@ mentorship_packs:
 runbook: WR-cascade-example-dotnet@1
 mission_runbook: none
 continuity_pack: ase/missions/MB-0001/continuity/CP-MB-0001.md
-resolutions: []
+resolutions:
+  - RR-MB-0001-01
 created: 2026-12-25
 ---
 
@@ -189,3 +190,4 @@ created: 2026-12-25
 | 1 | 2026-12-25 | Mission, mission mentorship pack, source mentorship pack, and workflow runbook approved; challenge satisfied | Tim Genge | n/a | — |
 | 1 | 2026-12-25 | Execution started | Tim Genge | n/a | — |
 | 1 | 2026-12-25 | Execution evidence completed and MRP-MB-0001 prepared for merge-readiness review | Devin | unknown exact model | — |
+| 1 | 2026-12-25 | MRP-MB-0001 accepted; mission closed with delivery reference https://github.com/tsgenge/cascade-example/pull/3 at reviewed implementation commit `ba801653900ff53260eb41e038d13fb43062e46f` | Tim Genge | n/a | RR-MB-0001-01 |
