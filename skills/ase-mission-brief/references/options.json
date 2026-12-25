@@ -1,0 +1,7 @@
+{
+  "commitAfterAseAction": true,
+  "selfApproval": true,
+  "mentorshipPackPath": "docs/constitution",
+  "workflowRunbookPath": "docs/runbooks",
+  "missionsPath": "ase/missions"
+}
