@@ -46,7 +46,9 @@ services.AddCascadeEsdm(cascade => cascade
             .WithEventStreamContainer<EventStreamContainer>())
         .UsingAzureDistributedLocks(locks => locks
             .WithConnectionString(azuriteConnectionString))
-        .UsingApplicationInsights())
+        .UsingAzureTableStorage(storage => storage
+            .WithConnectionString(azuriteConnectionString))
+        .UsingOpenTelemetry())
     .WithWriteModel(write => write
         .UsingExecutors(executors => executors
             .AddCommandExecutor<AddPersonExecutor>()
@@ -113,16 +115,17 @@ infra.UsingAzureDistributedLocks(locks => locks
 #### Telemetry Configuration
 
 ```csharp
-infra.UsingApplicationInsights()
+infra.UsingOpenTelemetry()
 ```
 
-Registers OpenTelemetry-based logging with Application Insights.
+Registers OpenTelemetry-based logging.
 
 #### SignalR Configuration (Optional)
 
 ```csharp
-infra.UseSignalR(signalR => signalR
-    .ConfigureSignalROptions(options => { ... }))
+infra.UsingSignalRNotifications(signalR => signalR
+    .WithConnectionString(signalRConnection)
+    .WithHubName("views"))
 ```
 
 Configures SignalR for real-time view change notifications.
@@ -196,7 +199,7 @@ cascade.WithReadModel(read => read
         .AddView<OrderView>()))
 ```
 
-Registers read model projections. `UsingProjection` requires a notification service to have been registered in `WithInfrastructure()` (e.g. via `UseSignalR`). View persistence uses the single `IViewContainerDefinition` implementation registered by infrastructure, normally Cosmos `WithViewContainer<TContainer>()`; zero or multiple view-container registrations fail during bootstrapping. Physical partition keys in that shared container are view-qualified so different view types cannot overwrite one another. Every added view must have exactly one concrete `ViewProfileConfiguration<TView>` implementation in the view's own assembly. Composition discovers and registers that configuration for projection mapping; zero or multiple configurations are collated across all added views and surfaced as one `AggregateException` during bootstrapping.
+Registers read model projections. `UsingProjection` requires a notification service to have been registered in `WithInfrastructure()` (e.g. via `UsingSignalRNotifications`). View persistence uses the single `IViewContainerDefinition` implementation registered by infrastructure, normally Cosmos `WithViewContainer<TContainer>()`; zero or multiple view-container registrations fail during bootstrapping. Physical partition keys in that shared container are view-qualified so different view types cannot overwrite one another. Every added view must have exactly one concrete `ViewProfileConfiguration<TView>` implementation in the view's own assembly. Composition discovers and registers that configuration for projection mapping; zero or multiple configurations are collated across all added views and surfaced as one `AggregateException` during bootstrapping.
 
 | Method | Description |
 |---|---|
@@ -744,7 +747,7 @@ services.AddCascadeEsdm(cascade => cascade
             .WithEventStreamContainer<EventStreamContainer>())
         .UsingAzureDistributedLocks(locks => locks
             .WithConnectionString(storageConnection))
-        .UsingApplicationInsights()
+        .UsingOpenTelemetry()
         .UsingAzureServiceBusReceiver(asb => asb
             .WithConnectionString(serviceBusConnection)
             .WithTopic("domain-events")
